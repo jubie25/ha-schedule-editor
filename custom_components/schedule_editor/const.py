@@ -3,7 +3,7 @@
 from typing import Final
 
 DOMAIN: Final = "schedule_editor"
-VERSION: Final = "0.1.0"
+VERSION: Final = "0.2.0"
 
 CONF_ENTITIES: Final = "entities"
 CONF_MIN_TEMP: Final = "min_temp"

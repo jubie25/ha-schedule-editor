@@ -1,12 +1,12 @@
 /**
- * Schedule Editor Card 0.1.0
+ * Schedule Editor Card 0.2.0
  *
  * Lovelace card to edit Home Assistant schedule helpers (schedule.*) without
  * admin rights. Reads and writes through the schedule_editor integration
  * (actions schedule_editor.get / schedule_editor.set). No build step needed.
  */
 
-const CARD_VERSION = "0.1.0";
+const CARD_VERSION = "0.2.0";
 const DAY_MINUTES = 1440;
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const TEMP_KEYS = ["temperature", "heat_temperature", "cool_temperature"];
@@ -29,8 +29,9 @@ const I18N = {
     own_temp: "Own temperature",
     heating: "Heating",
     cooling: "Cooling",
-    no_block: "No block: eco",
-    own_hint: "the warmer, the stronger",
+    no_block: "No block",
+    no_block_eco: "No block: eco",
+    no_block_off: "No block: off",
     add_block: "Add block",
     copy_day: "Copy to other days",
     clear_day: "Clear day",
@@ -60,7 +61,9 @@ const I18N = {
     hint_wide:
       "Drag on free space for a new block, drag a block to move it, drag its edges to change the time. A click opens it.",
     hint_narrow: "Tap a free spot for a new block, tap a block to edit it. Drag to move.",
-    no_blocks: "No blocks: eco all day.",
+    no_blocks: "No blocks on this day.",
+    no_blocks_eco: "No blocks: eco all day.",
+    no_blocks_off: "No blocks: off all day.",
     read_only_not_allowed: "View only: this schedule is not enabled for editing.",
     read_only_yaml: "View only: this schedule is defined in YAML.",
     err_order: "The end must be after the start.",
@@ -84,6 +87,7 @@ const I18N = {
     ed_language: "Language",
     ed_slot_minutes: "Grid step (minutes)",
     ed_cooling: "Show cooling temperature",
+    ed_no_block: "Outside blocks",
   },
   de: {
     days: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"],
@@ -96,8 +100,9 @@ const I18N = {
     own_temp: "Eigene Temperatur",
     heating: "Heizen",
     cooling: "Kühlen",
-    no_block: "Kein Block: Eco",
-    own_hint: "je wärmer, desto kräftiger",
+    no_block: "Kein Block",
+    no_block_eco: "Kein Block: Eco",
+    no_block_off: "Kein Block: Aus",
     add_block: "Block hinzufügen",
     copy_day: "Auf andere Tage kopieren",
     clear_day: "Tag leeren",
@@ -128,7 +133,9 @@ const I18N = {
       "Auf freier Fläche ziehen für einen neuen Block, einen Block ziehen zum Verschieben, seine Ränder ziehen für die Zeiten. Ein Klick öffnet ihn.",
     hint_narrow:
       "Freie Stelle antippen für einen neuen Block, Block antippen zum Bearbeiten. Ziehen verschiebt.",
-    no_blocks: "Keine Blöcke: ganztägig Eco.",
+    no_blocks: "Keine Blöcke an diesem Tag.",
+    no_blocks_eco: "Keine Blöcke: ganztägig Eco.",
+    no_blocks_off: "Keine Blöcke: ganztägig aus.",
     read_only_not_allowed: "Nur Ansicht: Dieser Zeitplan ist nicht zur Bearbeitung freigegeben.",
     read_only_yaml: "Nur Ansicht: Dieser Zeitplan ist in YAML definiert.",
     err_order: "Das Ende muss nach dem Beginn liegen.",
@@ -152,6 +159,7 @@ const I18N = {
     ed_language: "Sprache",
     ed_slot_minutes: "Rasterschritt (Minuten)",
     ed_cooling: "Kühl-Temperatur anzeigen",
+    ed_no_block: "Außerhalb von Blöcken",
   },
 };
 
@@ -598,6 +606,7 @@ class ScheduleEditorCard extends HTMLElement {
     this._server = {}; // entity -> { name, allowed, editable, revision, week }
     this._drafts = {}; // entity -> week
     this._limits = { min_temp: 5, max_temp: 30, temp_step: 0.5, unit: "°C" };
+    this._offAction = undefined; // RoomMind schedule_off_action: "eco" | "off" | null (unknown)
     this._tab = 0;
     this._tabChosen = false;
     this._day = (new Date().getDay() + 6) % 7;
@@ -658,6 +667,20 @@ class ScheduleEditorCard extends HTMLElement {
             },
             { name: "slot_minutes", selector: { number: { min: 5, max: 60, step: 5, mode: "box" } } },
           ],
+        },
+        {
+          name: "no_block",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "auto", label: "Auto (RoomMind)" },
+                { value: "eco", label: "Eco" },
+                { value: "off", label: "Off / Aus" },
+                { value: "none", label: "—" },
+              ],
+            },
+          },
         },
         { name: "cooling", selector: { boolean: {} } },
       ],
@@ -780,6 +803,25 @@ class ScheduleEditorCard extends HTMLElement {
     return !!(s && s.editable && s.allowed);
   }
 
+  /** Translation key for "no block" texts: what happens outside blocks (eco, off or unknown). */
+  _noBlockKey(base) {
+    const mode = this._config.no_block || "auto";
+    const action = mode === "auto" ? this._offAction : mode === "none" ? null : mode;
+    return action === "eco" || action === "off" ? `${base}_${action}` : base;
+  }
+
+  /** RoomMind's global schedule_off_action (readable without admin); null without RoomMind. */
+  async _loadOffAction() {
+    if (this._offAction !== undefined || (this._config.no_block || "auto") !== "auto") return;
+    try {
+      const result = await this._hass.callWS({ type: "roommind/settings/get" });
+      const action = result?.settings?.schedule_off_action ?? "eco";
+      this._offAction = action === "off" ? "off" : "eco";
+    } catch (_err) {
+      this._offAction = null;
+    }
+  }
+
   _isDirty(entity) {
     const draft = this._drafts[entity];
     const server = this._server[entity];
@@ -863,6 +905,7 @@ class ScheduleEditorCard extends HTMLElement {
         entity_id: this._entities.map((e) => e.entity),
       });
       this._limits = { ...this._limits, ...(response?.limits || {}) };
+      await this._loadOffAction();
       const server = {};
       for (const [entity, s] of Object.entries(response?.schedules || {})) {
         server[entity] = {
@@ -1065,7 +1108,7 @@ class ScheduleEditorCard extends HTMLElement {
               ${editable ? `<ha-icon icon="mdi:chevron-right"></ha-icon>` : ""}</button></li>`;
           })
           .join("")}</ul>`
-      : `<div class="empty">${esc(this._t("no_blocks"))}</div>`;
+      : `<div class="empty">${esc(this._t(this._noBlockKey("no_blocks")))}</div>`;
     const actions = editable
       ? `<div class="actions">
           <button class="btn" data-action="add-block" data-day="${day}"><ha-icon icon="mdi:plus"></ha-icon>${esc(this._t("add_block"))}</button>
@@ -1116,8 +1159,8 @@ class ScheduleEditorCard extends HTMLElement {
   _legendHTML() {
     return `<div class="legend">
       <span><i style="--tint:26%"></i>${esc(this._t("comfort"))}</span>
-      <span><i style="--tint:64%"></i>${esc(this._t("own_temp"))} · ${esc(this._t("own_hint"))}</span>
-      <span><i class="none"></i>${esc(this._t("no_block"))}</span></div>`;
+      <span><i style="--tint:64%"></i>${esc(this._t("own_temp"))}</span>
+      <span><i class="none"></i>${esc(this._t(this._noBlockKey("no_block")))}</span></div>`;
   }
 
   _saveBarHTML() {

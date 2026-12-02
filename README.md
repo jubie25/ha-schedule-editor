@@ -1,6 +1,6 @@
 # Schedule Editor
 
-Version 0.1.0
+Version 0.2.0
 
 Let residents edit Home Assistant **schedule helpers** (`schedule.*`) from the dashboard — without admin rights.
 
@@ -82,6 +82,7 @@ entities:
 | `language` | `en` | `en`, `de` or `auto`. |
 | `slot_minutes` | `15` | Snap step for dragging (must divide 1440). Exact times can always be set in the block dialog. |
 | `cooling` | `false` | Also show a cooling temperature per block (`cool_temperature`). |
+| `no_block` | `auto` | What the legend says happens outside blocks: `auto` reads RoomMind's global setting ("outside the schedule": eco or off), `eco`, `off`, or `none` for a neutral "No block". |
 
 ### Limiting who sees the card
 

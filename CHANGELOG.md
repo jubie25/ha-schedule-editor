@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-02
+
+### Added
+
+- Card option `no_block` (`auto`, `eco`, `off`, `none`). With `auto` (default) the card reads RoomMind's
+  "outside the schedule" setting and shows "No block: off" or "No block: eco"; without RoomMind it shows a neutral "No block".
+
+### Changed
+
+- Legend: shorter label for own temperatures.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added
