@@ -30,6 +30,18 @@ def auto_enable_custom_integrations(enable_custom_integrations: Any) -> None:
 
 
 @pytest.fixture
+def expected_lingering_timers() -> bool:
+    """Allow the timers of core schedule entities at teardown.
+
+    Each schedule entity tracks its next on/off change with a point-in-time
+    listener. The schedule integration has no config entry, so it is never
+    unloaded and these timers remain when the test ends. They do not come
+    from this integration.
+    """
+    return True
+
+
+@pytest.fixture
 def schedule_items() -> list[dict[str, Any]]:
     """UI-managed schedule helpers in storage."""
     return [
