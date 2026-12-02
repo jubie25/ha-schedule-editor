@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows
 
 - Card option `no_block` (`auto`, `eco`, `off`, `none`). With `auto` (default) the card reads RoomMind's
   "outside the schedule" setting and shows "No block: off" or "No block: eco"; without RoomMind it shows a neutral "No block".
+  RoomMind sends no change events, so the card re-reads the setting every minute and when the page becomes visible again.
+- Update notice: when a newer version of the integration is installed than the card running in the browser, the card offers a "Reload page" button.
+  `schedule_editor.get` now also returns `version`.
 
 ### Changed
 

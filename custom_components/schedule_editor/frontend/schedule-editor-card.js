@@ -72,6 +72,9 @@ const I18N = {
     err_not_installed: "The Schedule Editor integration is not set up.",
     err_generic: "Something went wrong: {message}",
     // Messages for errors raised by the integration (translation keys)
+    update_available: "Version {version} is installed. Reload the page to use it.",
+    reload_page: "Reload page",
+    confirm_reload: "Unsaved changes will be lost. Reload anyway?",
     ex_not_configured: "The Schedule Editor integration is not set up.",
     ex_unknown_entity: "{entity_id} is not a schedule helper.",
     ex_entity_not_allowed: "{entity_id} may not be edited.",
@@ -143,6 +146,9 @@ const I18N = {
     err_no_entities: "Mindestens eine Zeitplan-Entität in der Kartenkonfiguration angeben.",
     err_not_installed: "Die Integration Schedule Editor ist nicht eingerichtet.",
     err_generic: "Fehler: {message}",
+    update_available: "Version {version} ist installiert. Seite neu laden, um sie zu verwenden.",
+    reload_page: "Neu laden",
+    confirm_reload: "Ungespeicherte Änderungen gehen verloren. Trotzdem neu laden?",
     ex_not_configured: "Die Integration Schedule Editor ist nicht eingerichtet.",
     ex_unknown_entity: "{entity_id} ist kein Zeitplan-Helfer.",
     ex_entity_not_allowed: "{entity_id} darf nicht bearbeitet werden.",
@@ -431,6 +437,8 @@ const CARD_STYLES = `
     background: var(--se-fill); color: var(--secondary-text-color); font-size: 0.875rem; }
   .notice.error { background: color-mix(in srgb, var(--error-color, #db4437) 14%, transparent);
     color: var(--primary-text-color); }
+  .notice { flex-wrap: wrap; }
+  .notice.update { background: color-mix(in srgb, var(--primary-color) 14%, transparent); color: var(--primary-text-color); }
   .notice ha-icon { --mdc-icon-size: 20px; flex: none; }
   .notice span { flex: 1; }
   .hint { margin: 0; color: var(--secondary-text-color); font-size: 0.8rem; }
@@ -630,6 +638,9 @@ class ScheduleEditorCard extends HTMLElement {
     this._onRootClick = this._onRootClick.bind(this);
     this._onRootKey = this._onRootKey.bind(this);
     this._onDocKey = this._onDocKey.bind(this);
+    this._onVisible = () => {
+      if (!document.hidden) this._tickNow();
+    };
     const root = this.shadowRoot;
     root.addEventListener("pointerdown", this._onRootPointerDown);
     root.addEventListener("pointermove", this._onRootPointerMove);
@@ -765,12 +776,14 @@ class ScheduleEditorCard extends HTMLElement {
     this._resize.observe(this);
     this._clock = setInterval(() => this._tickNow(), 60_000);
     document.addEventListener("keydown", this._onDocKey);
+    document.addEventListener("visibilitychange", this._onVisible);
   }
 
   disconnectedCallback() {
     this._resize?.disconnect();
     clearInterval(this._clock);
     document.removeEventListener("keydown", this._onDocKey);
+    document.removeEventListener("visibilitychange", this._onVisible);
     this._closeModal();
     this._overlay?.remove();
     this._overlay = null;
@@ -810,16 +823,24 @@ class ScheduleEditorCard extends HTMLElement {
     return action === "eco" || action === "off" ? `${base}_${action}` : base;
   }
 
-  /** RoomMind's global schedule_off_action (readable without admin); null without RoomMind. */
+  /**
+   * RoomMind's global schedule_off_action (readable without admin); null without RoomMind.
+   * RoomMind sends no change events, so this is polled. Returns true when the value changed.
+   */
   async _loadOffAction() {
-    if (this._offAction !== undefined || (this._config.no_block || "auto") !== "auto") return;
+    if (!this._hass || (this._config.no_block || "auto") !== "auto") return false;
+    // Once RoomMind turned out to be missing, do not ask again on every tick.
+    if (this._offAction === null) return false;
+    let action;
     try {
       const result = await this._hass.callWS({ type: "roommind/settings/get" });
-      const action = result?.settings?.schedule_off_action ?? "eco";
-      this._offAction = action === "off" ? "off" : "eco";
+      action = result?.settings?.schedule_off_action === "off" ? "off" : "eco";
     } catch (_err) {
-      this._offAction = null;
+      action = null;
     }
+    const changed = action !== this._offAction;
+    this._offAction = action;
+    return changed;
   }
 
   _isDirty(entity) {
@@ -905,6 +926,7 @@ class ScheduleEditorCard extends HTMLElement {
         entity_id: this._entities.map((e) => e.entity),
       });
       this._limits = { ...this._limits, ...(response?.limits || {}) };
+      this._serverVersion = response?.version;
       await this._loadOffAction();
       const server = {};
       for (const [entity, s] of Object.entries(response?.schedules || {})) {
@@ -1016,6 +1038,11 @@ class ScheduleEditorCard extends HTMLElement {
             .join("")}</div>`
         : "";
     const notices = [];
+    if (this._serverVersion && this._serverVersion !== CARD_VERSION) {
+      notices.push(`<div class="notice update"><ha-icon icon="mdi:update"></ha-icon>
+        <span>${esc(this._t("update_available", { version: this._serverVersion }))}</span>
+        <button class="btn primary" data-action="reload-page">${esc(this._t("reload_page"))}</button></div>`);
+    }
     if (this._error) {
       notices.push(`<div class="notice error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>
         <span>${esc(this._error)}</span>
@@ -1186,7 +1213,9 @@ class ScheduleEditorCard extends HTMLElement {
     track.innerHTML = this._blocksHTML(week[day], day, true, day === now.day ? now.minute : -1);
   }
 
-  _tickNow() {
+  async _tickNow() {
+    if (document.hidden) return;
+    if (this._loaded) await this._loadOffAction();
     if (this._drag || this._modal) return;
     this._render();
   }
@@ -1320,6 +1349,9 @@ class ScheduleEditorCard extends HTMLElement {
         break;
       case "discard":
         this._discard();
+        break;
+      case "reload-page":
+        if (!this._anyDirty() || window.confirm(this._t("confirm_reload"))) location.reload();
         break;
       case "reload":
         this._error = null;

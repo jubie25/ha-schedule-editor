@@ -144,6 +144,8 @@ async def _async_get(call: ServiceCall) -> ServiceResponse:
         }
 
     return {
+        # Lets an already open card notice that a newer version is installed.
+        "version": VERSION,
         "schedules": schedules,
         "limits": {
             "min_temp": settings[CONF_MIN_TEMP],

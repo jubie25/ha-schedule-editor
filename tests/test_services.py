@@ -7,7 +7,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
-from custom_components.schedule_editor.const import DOMAIN
+from custom_components.schedule_editor.const import DOMAIN, VERSION
 
 
 async def _get(hass: HomeAssistant, *entity_ids: str) -> dict[str, Any]:
@@ -59,6 +59,7 @@ async def test_get_storage_and_yaml(
     assert yaml_plan["allowed"] is False
     assert yaml_plan["monday"] == [{"from": "07:00:00", "to": "24:00:00"}]
     assert result["limits"]["min_temp"] == 5.0
+    assert result["version"] == VERSION
 
 
 async def test_set_replaces_given_days_only(

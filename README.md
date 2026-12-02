@@ -21,6 +21,7 @@ It was built for [RoomMind](https://github.com/snazzybean/roommind) heating sche
 - Changes are collected and saved explicitly (Save / Discard). Concurrent edits are detected via a revision; nothing is overwritten silently.
 - Block data that the card does not edit (e.g. RoomMind's `preheat`) is preserved.
 - English UI by default, German selectable (`language: de`, or `auto` to follow the user's language).
+- After an update the card notices the newer installed version and offers a "Reload page" button. After the first installation reload the browser (or the companion app) once so the card appears in the card picker.
 
 ## Requirements
 
@@ -82,7 +83,7 @@ entities:
 | `language` | `en` | `en`, `de` or `auto`. |
 | `slot_minutes` | `15` | Snap step for dragging (must divide 1440). Exact times can always be set in the block dialog. |
 | `cooling` | `false` | Also show a cooling temperature per block (`cool_temperature`). |
-| `no_block` | `auto` | What the legend says happens outside blocks: `auto` reads RoomMind's global setting ("outside the schedule": eco or off), `eco`, `off`, or `none` for a neutral "No block". |
+| `no_block` | `auto` | What the legend says happens outside blocks: `auto` reads RoomMind's global setting ("outside the schedule": eco or off) and re-reads it every minute, `eco`, `off`, or `none` for a neutral "No block". |
 
 ### Limiting who sees the card
 
