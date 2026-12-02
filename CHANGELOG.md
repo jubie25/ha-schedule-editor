@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-02
+
+Update: mainly a card change; reloading the browser page is enough to use it. Restart Home Assistant when convenient so the integration reports 0.4.0.
+
+### Added
+
+- Card option `auto_save` (also in the visual editor): each change is saved automatically shortly after it is made,
+  without Save / Discard. An *Undo* button steps back through the last changes and saves again.
+  If an automatic save fails, the Save / Discard buttons come back so nothing is lost; a pending change is also saved
+  when the view is left.
+
+### Fixed
+
+- The update notice no longer appears when the browser already runs a newer card than the integration reports
+  (Home Assistant not restarted yet), where reloading would not help.
+
 ## [0.3.0] - 2026-12-02
 
 Update: Python code changed, restart Home Assistant after installing.

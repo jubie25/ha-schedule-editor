@@ -1,17 +1,19 @@
 /**
- * Schedule Editor Card 0.3.0
+ * Schedule Editor Card 0.4.0
  *
  * Lovelace card to edit Home Assistant schedule helpers (schedule.*) without
  * admin rights. Reads and writes through the schedule_editor integration
  * (actions schedule_editor.get / schedule_editor.set). No build step needed.
  */
 
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.4.0";
 const DAY_MINUTES = 1440;
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const TEMP_KEYS = ["temperature", "heat_temperature", "cool_temperature"];
 const NARROW_MAX = 560;
 const DRAG_THRESHOLD = 5;
+const AUTO_SAVE_DELAY = 800; // ms after the last change
+const UNDO_LIMIT = 20;
 const AXIS_WIDE = [0, 3, 6, 9, 12, 15, 18, 21, 24];
 const AXIS_NARROW = [0, 6, 12, 18, 24];
 
@@ -72,6 +74,8 @@ const I18N = {
     unsaved: "Unsaved changes",
     saving: "Saving…",
     saved: "Saved",
+    auto_saved: "Changes are saved automatically",
+    undo: "Undo",
     loading: "Loading…",
     copy_title: "Copy {day} to",
     weekdays: "Mon–Fri",
@@ -111,6 +115,7 @@ const I18N = {
     ed_slot_minutes: "Grid step (minutes)",
     ed_cooling: "Show cooling temperature",
     ed_no_block: "Outside blocks",
+    ed_auto_save: "Save changes automatically",
   },
   de: {
     days: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"],
@@ -166,6 +171,8 @@ const I18N = {
     unsaved: "Ungespeicherte Änderungen",
     saving: "Speichere…",
     saved: "Gespeichert",
+    auto_saved: "Änderungen werden automatisch gespeichert",
+    undo: "Rückgängig",
     loading: "Lade…",
     copy_title: "{day} kopieren nach",
     weekdays: "Mo–Fr",
@@ -206,6 +213,7 @@ const I18N = {
     ed_slot_minutes: "Rasterschritt (Minuten)",
     ed_cooling: "Kühl-Temperatur anzeigen",
     ed_no_block: "Außerhalb von Blöcken",
+    ed_auto_save: "Änderungen automatisch speichern",
   },
 };
 
@@ -466,6 +474,21 @@ function activeIndex(hass, selector, count) {
   return 0;
 }
 
+/**
+ * True when version a (from the integration) is newer than b (this card), e.g. "0.10.0" > "0.9.1".
+ * Without a restart the integration may still report an older version; reloading would not help then.
+ */
+function newerVersion(a, b) {
+  if (!a || !b) return false;
+  const pa = String(a).split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d > 0;
+  }
+  return false;
+}
+
 function esc(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -712,6 +735,8 @@ class ScheduleEditorCard extends HTMLElement {
     this._error = null;
     this._saving = false;
     this._savedAt = 0;
+    this._autoTimer = null; // pending auto save
+    this._history = []; // auto save: [{ entity, week }] before each change, newest last
     this._drag = null;
     this._preview = null;
     this._overlay = null;
@@ -781,6 +806,7 @@ class ScheduleEditorCard extends HTMLElement {
           },
         },
         { name: "cooling", selector: { boolean: {} } },
+        { name: "auto_save", selector: { boolean: {} } },
       ],
       computeLabel: (schema) => label(schema.name),
     };
@@ -871,6 +897,12 @@ class ScheduleEditorCard extends HTMLElement {
     clearInterval(this._clock);
     document.removeEventListener("keydown", this._onDocKey);
     document.removeEventListener("visibilitychange", this._onVisible);
+    // Leaving the view must not lose a pending auto save.
+    if (this._autoTimer) {
+      clearTimeout(this._autoTimer);
+      this._autoTimer = null;
+      this._save();
+    }
     this._closeModal();
     this._overlay?.remove();
     this._overlay = null;
@@ -884,6 +916,10 @@ class ScheduleEditorCard extends HTMLElement {
 
   _t(key, vars) {
     return translate(this._lang, key, vars);
+  }
+
+  get _auto() {
+    return this._config.auto_save === true;
   }
 
   get _slot() {
@@ -1061,7 +1097,8 @@ class ScheduleEditorCard extends HTMLElement {
           revision: response?.revision ?? this._server[entity].revision,
           week: cloneWeek(week),
         };
-        delete this._drafts[entity];
+        // A change made while saving stays as a draft (and is saved next).
+        if (this._drafts[entity] === week) delete this._drafts[entity];
       }
       this._savedAt = Date.now();
       setTimeout(() => this._render(), 2600);
@@ -1069,19 +1106,51 @@ class ScheduleEditorCard extends HTMLElement {
       this._error = this._errorText(err);
     } finally {
       this._saving = false;
+      if (this._auto && !this._error && this._anyDirty()) this._scheduleAutoSave();
       this._render();
     }
   }
 
+  _scheduleAutoSave() {
+    clearTimeout(this._autoTimer);
+    this._autoTimer = setTimeout(() => {
+      this._autoTimer = null;
+      this._save();
+    }, AUTO_SAVE_DELAY);
+  }
+
   _discard() {
+    clearTimeout(this._autoTimer);
+    this._autoTimer = null;
     this._drafts = {};
+    this._history = [];
     this._error = null;
     this._render();
   }
 
   _setWeek(week, entity = this._current) {
+    if (this._auto) {
+      this._history.push({ entity, week: this._week(entity) });
+      if (this._history.length > UNDO_LIMIT) this._history.shift();
+    }
     this._drafts[entity] = week;
     this._savedAt = 0;
+    if (this._auto && !this._error) this._scheduleAutoSave();
+    this._render();
+  }
+
+  /** Auto save: restore the week as it was before the last change, and save that. */
+  _undo() {
+    const last = this._history.pop();
+    if (!last) return;
+    const { entity, week } = last;
+    const server = this._server[entity];
+    if (server && weekKey(week) === weekKey(server.week)) delete this._drafts[entity];
+    else this._drafts[entity] = week;
+    const index = this._entities.findIndex((e) => e.entity === entity);
+    if (index >= 0) this._tab = index;
+    this._savedAt = 0;
+    if (this._anyDirty()) this._scheduleAutoSave();
     this._render();
   }
 
@@ -1125,7 +1194,7 @@ class ScheduleEditorCard extends HTMLElement {
             .join("")}</div>`
         : "";
     const notices = [];
-    if (this._serverVersion && this._serverVersion !== CARD_VERSION) {
+    if (newerVersion(this._serverVersion, CARD_VERSION)) {
       notices.push(`<div class="notice update"><ha-icon icon="mdi:update"></ha-icon>
         <span>${esc(this._t("update_available", { version: this._serverVersion }))}</span>
         <button class="btn primary" data-action="reload-page">${esc(this._t("reload_page"))}</button></div>`);
@@ -1278,9 +1347,14 @@ class ScheduleEditorCard extends HTMLElement {
   }
 
   _saveBarHTML() {
+    if (this._auto) return this._autoBarHTML();
     if (this._saving) {
       return `<div class="savebar"><span>${esc(this._t("saving"))}</span></div>`;
     }
+    return this._manualBarHTML();
+  }
+
+  _manualBarHTML() {
     if (this._anyDirty()) {
       return `<div class="savebar ${this._narrow ? "narrow" : ""}"><span>${esc(this._t("unsaved"))}</span>
         <button class="btn" data-action="discard">${esc(this._t("discard"))}</button>
@@ -1290,6 +1364,21 @@ class ScheduleEditorCard extends HTMLElement {
       return `<div class="savebar"><span class="ok">✓ ${esc(this._t("saved"))}</span></div>`;
     }
     return "";
+  }
+
+  /** Auto save: status and undo; after a failed save the manual buttons come back. */
+  _autoBarHTML() {
+    if (this._error && this._anyDirty() && !this._saving) return this._manualBarHTML();
+    if (!this._canEdit() && !this._history.length) return "";
+    let status;
+    if (this._saving || this._autoTimer) status = `<span>${esc(this._t("saving"))}</span>`;
+    else if (this._savedAt && Date.now() - this._savedAt < 2500) {
+      status = `<span class="ok">✓ ${esc(this._t("saved"))}</span>`;
+    } else status = `<span>${esc(this._t("auto_saved"))}</span>`;
+    const undo = this._history.length
+      ? `<button class="btn" data-action="undo" data-focus-key="undo"><ha-icon icon="mdi:undo"></ha-icon>${esc(this._t("undo"))}</button>`
+      : "";
+    return `<div class="savebar auto">${status}${undo}</div>`;
   }
 
   _renderTrack(day) {
@@ -1437,12 +1526,16 @@ class ScheduleEditorCard extends HTMLElement {
       case "discard":
         this._discard();
         break;
+      case "undo":
+        this._undo();
+        break;
       case "reload-page":
         if (!this._anyDirty() || window.confirm(this._t("confirm_reload"))) location.reload();
         break;
       case "reload":
         this._error = null;
         this._drafts = {};
+        this._history = [];
         this._load();
         break;
     }

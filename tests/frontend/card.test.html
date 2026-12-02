@@ -107,7 +107,8 @@ const hass = {
         limits: { min_temp: 5, max_temp: 30, temp_step: 0.5, unit: "°C" } } };
     }
     if (msg.service === "set") {
-      if (msg.service_data.revision !== "r1") {
+      if (mock.failSet) throw { code: "home_assistant_error", message: "x", translation_key: "update_failed" };
+      if (!mock.anyRevision && msg.service_data.revision !== "r1") {
         throw { code: "service_validation_error", message: "x", translation_key: "revision_mismatch",
           translation_placeholders: { entity_id: "schedule.early" } };
       }
@@ -271,9 +272,59 @@ const hass = {
     mock.offAction = "eco";
     await card._tickNow();
     ok(text(root.querySelector(".legend")).includes(TEXT.noBlockEco), "legend follows RoomMind change: " + text(root.querySelector(".legend")));
+    eq([newerVersion("0.10.0", "0.9.1"), newerVersion("0.3.0", "0.4.0"), newerVersion("0.4.0", "0.4.0")], [true, false, false], "newerVersion");
+    mock.version = "0.0.1";
+    await card._load();
+    ok(!root.querySelector(".notice.update"), "no update notice when the integration is older (not restarted)");
     mock.version = "99.0.0";
     await card._load();
     ok(!!root.querySelector(".notice.update [data-action=reload-page]"), "update notice with reload button");
+
+    // Auto save: changes are saved after a short pause, undo restores and saves
+    {
+      mock.anyRevision = true;
+      const auto = document.createElement("schedule-editor-card");
+      auto.setConfig({ entities: ["schedule.early"], auto_save: true, language: LANG });
+      document.getElementById("wrap").appendChild(auto);
+      auto.hass = hass;
+      await sleep(100);
+      const ar = auto.shadowRoot;
+      const sets = () => calls.filter((c) => c.service === "set").length;
+      const before = sets();
+      const original = serializeDay(auto._week()[0]);
+      ok(!!ar.querySelector(".savebar.auto") && !ar.querySelector(".savebar .primary"), "auto: no save button");
+      ok(!ar.querySelector('[data-action="undo"]'), "auto: no undo before a change");
+      auto._setWeek(replaceDay(auto._week(), 0, auto._week()[0].slice(0, 1)));
+      auto._setWeek(replaceDay(auto._week(), 1, []));
+      ok(!!auto._autoTimer && text(ar.querySelector(".savebar")).includes(auto._t("saving")), "auto: pending save shown");
+      eq(sets(), before, "auto: not saved immediately");
+      await sleep(1000);
+      eq(sets(), before + 1, "auto: two quick changes saved once");
+      ok(!auto._anyDirty(), "auto: clean after save");
+      ok(!!ar.querySelector('[data-action="undo"]'), "auto: undo offered");
+      ar.querySelector('[data-action="undo"]').click();
+      ar.querySelector('[data-action="undo"]').click();
+      await sleep(1000);
+      eq(sets(), before + 2, "auto: undo saved");
+      const last = calls.filter((c) => c.service === "set").at(-1);
+      eq(last.service_data.monday, original, "auto: undo restored monday");
+      ok(!ar.querySelector('[data-action="undo"]'), "auto: undo history used up");
+      // A failed auto save falls back to the manual buttons
+      mock.failSet = true;
+      auto._setWeek(replaceDay(auto._week(), 2, []));
+      await sleep(1000);
+      ok(auto._anyDirty() && !!ar.querySelector('.savebar [data-action="save"]'), "auto: failed save offers save/discard");
+      mock.failSet = false;
+      await auto._save();
+      ok(!auto._anyDirty(), "auto: retry saved");
+      // Leaving the view saves a pending change at once
+      auto._setWeek(replaceDay(auto._week(), 3, []));
+      const pending = sets();
+      auto.remove();
+      await sleep(50);
+      eq(sets(), pending + 1, "auto: pending change saved on leave");
+      mock.anyRevision = false;
+    }
 
     // Leave unsaved changes (and optionally a dialog) for screenshots
     card._setWeek(replaceDay(card._week(), 2, card._week()[2].slice(0, 1)));

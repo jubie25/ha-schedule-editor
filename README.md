@@ -1,6 +1,6 @@
 # Schedule Editor
 
-Version 0.3.0
+Version 0.4.0
 
 Let residents edit Home Assistant **schedule helpers** (`schedule.*`) from the dashboard — without admin rights.
 
@@ -18,7 +18,7 @@ It was built for [RoomMind](https://github.com/snazzybean/roommind) heating sche
 - Phone layout: day chips with a mini overview, a large day bar, block list, bottom-sheet dialog.
 - Copy a day to other days (Mon–Fri, weekend, all), clear a day, keyboard support (arrows move, Shift+arrows resize, Enter opens, Delete removes).
 - Several schedules as tabs; with a selector entity the currently active one is marked (same rule as RoomMind: `input_boolean` off → 1st, on → 2nd; `input_number` is 1-based).
-- Changes are collected and saved explicitly (Save / Discard). Concurrent edits are detected via a revision; nothing is overwritten silently.
+- Changes are collected and saved explicitly (Save / Discard), or, with `auto_save: true`, saved automatically right after each change, with an Undo button. Concurrent edits are detected via a revision; nothing is overwritten silently.
 - Per-block pre-heating for RoomMind (`preheat`): *Room setting*, *Always*, *Limited* (at most N minutes before the block) or *Never*. The dialog explains each choice and shows whether the room's RoomMind switch "Pre-heat before schedule blocks" is currently on or off.
 - Other block data the card does not edit is preserved.
 - English UI by default, German selectable (`language: de`, or `auto` to follow the user's language).
@@ -85,6 +85,7 @@ entities:
 | `slot_minutes` | `15` | Snap step for dragging (must divide 1440). Exact times can always be set in the block dialog. |
 | `cooling` | `false` | Also show a cooling temperature per block (`cool_temperature`). |
 | `preheat` | `true` | Offer the pre-heating choice in the block dialog (shown when RoomMind is installed or the block already sets `preheat`). `false` hides it. |
+| `auto_save` | `false` | Save each change automatically (after a pause of under a second) instead of showing Save / Discard. An Undo button steps back through the last 20 changes and saves again. If saving fails, Save / Discard come back. |
 | `no_block` | `auto` | What the legend says happens outside blocks: `auto` reads RoomMind's global setting ("outside the schedule": eco or off) and re-reads it every minute, `eco`, `off`, or `none` for a neutral "No block". |
 
 ### Limiting who sees the card

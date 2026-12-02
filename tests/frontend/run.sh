@@ -23,7 +23,7 @@ trap 'rm -rf "$profile"' EXIT
 # file:// URL for this folder (also on Git Bash for Windows)
 if command -v cygpath >/dev/null 2>&1; then base="file:///$(cygpath -m "$here")"; else base="file://$here"; fi
 flags=(--headless=new --disable-gpu --no-first-run --no-sandbox --hide-scrollbars
-  --allow-file-access-from-files --virtual-time-budget=6000 --user-data-dir="$profile")
+  --allow-file-access-from-files --virtual-time-budget=15000 --user-data-dir="$profile")
 
 failed=0
 for query in "width=900&lang=en" "width=900&lang=de" "width=348&lang=en" "width=348&lang=de"; do
