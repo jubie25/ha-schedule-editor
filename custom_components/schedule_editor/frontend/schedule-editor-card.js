@@ -1,12 +1,12 @@
 /**
- * Schedule Editor Card 0.2.0
+ * Schedule Editor Card 0.3.0
  *
  * Lovelace card to edit Home Assistant schedule helpers (schedule.*) without
  * admin rights. Reads and writes through the schedule_editor integration
  * (actions schedule_editor.get / schedule_editor.set). No build step needed.
  */
 
-const CARD_VERSION = "0.2.0";
+const CARD_VERSION = "0.3.0";
 const DAY_MINUTES = 1440;
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const TEMP_KEYS = ["temperature", "heat_temperature", "cool_temperature"];
@@ -44,6 +44,25 @@ const I18N = {
     temperature: "Temperature",
     comfort_hint: "Uses the room's comfort temperature.",
     extra_data: "Kept block data: {keys}",
+    preheat: "Pre-heating before this block",
+    preheat_room: "Room setting",
+    preheat_on: "Always",
+    preheat_limit: "Limited",
+    preheat_off: "Never",
+    preheat_minutes: "Start at most",
+    preheat_hint_room:
+      "Uses the room's RoomMind setting \"Pre-heat before schedule blocks\".",
+    preheat_hint_room_on:
+      "Uses the room's RoomMind setting, currently on: heating starts early enough for the room to be warm when the block begins.",
+    preheat_hint_room_off:
+      "Uses the room's RoomMind setting, currently off: heating starts only shortly before the block.",
+    preheat_hint_room_mixed:
+      "Uses the RoomMind setting of each room using this schedule; it differs between them.",
+    preheat_hint_on:
+      "Heating starts early enough for the room to be warm when the block begins, even if the room setting is off.",
+    preheat_hint_limit:
+      "Heating starts early, but at most {time} before the block begins.",
+    preheat_hint_off: "Heating starts only shortly before the block begins.",
     delete: "Delete",
     cancel: "Cancel",
     apply: "Apply",
@@ -84,6 +103,7 @@ const I18N = {
     ex_update_failed: "Saving failed. See the Home Assistant log.",
     ex_overlap: "{day}: blocks overlap.",
     ex_temperature_out_of_range: "{day}: temperature {value} is outside {min}–{max}.",
+    ex_invalid_preheat: "{day}: invalid pre-heat value {value}.",
     ed_title: "Title",
     ed_entities: "Schedules (one tab each)",
     ed_selector: "Shift switch (input_boolean / input_number)",
@@ -118,6 +138,25 @@ const I18N = {
     temperature: "Temperatur",
     comfort_hint: "Verwendet die Komfort-Temperatur des Raums.",
     extra_data: "Erhaltene Block-Daten: {keys}",
+    preheat: "Vorheizen vor diesem Block",
+    preheat_room: "Wie Raum",
+    preheat_on: "Immer",
+    preheat_limit: "Begrenzt",
+    preheat_off: "Nie",
+    preheat_minutes: "Höchstens vorher",
+    preheat_hint_room:
+      "Übernimmt die RoomMind-Einstellung „Vor Zeitplanblöcken vorheizen“ des Raums.",
+    preheat_hint_room_on:
+      "Übernimmt die RoomMind-Einstellung des Raums, zurzeit an: Die Heizung startet so früh, dass der Raum zu Blockbeginn warm ist.",
+    preheat_hint_room_off:
+      "Übernimmt die RoomMind-Einstellung des Raums, zurzeit aus: Die Heizung startet erst kurz vor dem Block.",
+    preheat_hint_room_mixed:
+      "Übernimmt die RoomMind-Einstellung jedes Raums mit diesem Zeitplan; sie ist dort unterschiedlich.",
+    preheat_hint_on:
+      "Die Heizung startet so früh, dass der Raum zu Blockbeginn warm ist, auch wenn die Raumeinstellung aus ist.",
+    preheat_hint_limit:
+      "Die Heizung startet früher, aber höchstens {time} vor Blockbeginn.",
+    preheat_hint_off: "Die Heizung startet erst kurz vor Blockbeginn.",
     delete: "Löschen",
     cancel: "Abbrechen",
     apply: "Übernehmen",
@@ -159,6 +198,7 @@ const I18N = {
     ex_update_failed: "Speichern fehlgeschlagen. Details im Home-Assistant-Log.",
     ex_overlap: "{day}: Blöcke überschneiden sich.",
     ex_temperature_out_of_range: "{day}: Temperatur {value} liegt außerhalb von {min}–{max}.",
+    ex_invalid_preheat: "{day}: ungültiger Vorheizwert {value}.",
     ed_title: "Titel",
     ed_entities: "Zeitpläne (je ein Tab)",
     ed_selector: "Schicht-Schalter (input_boolean / input_number)",
@@ -366,6 +406,48 @@ function withTemps(data, temps, cooling) {
   return Object.keys(next).length ? next : undefined;
 }
 
+// Block data key RoomMind reads for pre-heating: true/false, or the longest lead in minutes.
+// Absent: the room's switch "Pre-heat before schedule blocks" (preheat_enabled) applies.
+const PREHEAT_KEY = "preheat";
+const PREHEAT_MIN = 5;
+const PREHEAT_MAX = 720;
+const PREHEAT_DEFAULT = 60;
+const PREHEAT_STEP = 15;
+const PREHEAT_TRUE = ["true", "on", "yes"];
+const PREHEAT_FALSE = ["false", "off", "no"];
+
+/** "room" | "on" | "off" | minutes, parsed like RoomMind's parse_block_preheat. */
+function blockPreheat(block) {
+  const raw = block.data?.[PREHEAT_KEY];
+  if (raw === undefined || raw === null) return "room";
+  if (typeof raw === "boolean") return raw ? "on" : "off";
+  if (typeof raw === "string") {
+    const word = raw.trim().toLowerCase();
+    if (PREHEAT_TRUE.includes(word)) return "on";
+    if (PREHEAT_FALSE.includes(word)) return "off";
+  }
+  const minutes = num(raw);
+  if (minutes === undefined) return "room";
+  return minutes <= 0 ? "off" : minutes;
+}
+
+/** Block data with a pre-heat setting; "room" removes the key, other keys stay. */
+function withPreheat(data, preheat) {
+  const next = { ...(data || {}) };
+  if (preheat === "room") delete next[PREHEAT_KEY];
+  else if (preheat === "on") next[PREHEAT_KEY] = true;
+  else if (preheat === "off") next[PREHEAT_KEY] = false;
+  else next[PREHEAT_KEY] = Math.max(PREHEAT_MIN, Math.min(PREHEAT_MAX, Math.round(preheat)));
+  return Object.keys(next).length ? next : undefined;
+}
+
+function fmtDuration(minutes) {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  if (!h) return `${m} min`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
 function roundStep(value, step) {
   const decimals = (String(step).split(".")[1] || "").length;
   return Number((Math.round(value / step) * step).toFixed(decimals));
@@ -415,6 +497,7 @@ const TOKENS = `
 
 const CARD_STYLES = `
   :host { display: block; ${TOKENS} }
+  [hidden] { display: none !important; }
   ha-card { padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
   .head { display: flex; align-items: center; gap: 12px; min-height: 32px; }
   .head h2 { margin: 0; font-size: 1.25rem; font-weight: 500; flex: 1; min-width: 0;
@@ -537,6 +620,7 @@ const CARD_STYLES = `
 
 const OVERLAY_STYLES = `
   :host { ${TOKENS} }
+  [hidden] { display: none !important; }
   .scrim { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
     padding: 16px; background: rgba(0,0,0,0.45); animation: fade 0.15s ease-out; }
   .dialog { width: min(420px, 100%); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box;
@@ -568,6 +652,9 @@ const OVERLAY_STYLES = `
     background: none; color: var(--primary-text-color); font: inherit; font-size: 1.3rem; cursor: pointer; }
   .round:hover { background: var(--se-fill); }
   .note { margin: 10px 0 0; font-size: 0.8rem; color: var(--secondary-text-color); }
+  .segmented.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .segmented.four button { padding: 0 4px; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stepper .value.wide { min-width: 96px; font-size: 1.15rem; }
   .error { margin: 12px 0 0; padding: 8px 12px; border-radius: var(--se-radius-sm); font-size: 0.85rem;
     background: color-mix(in srgb, var(--error-color, #db4437) 14%, transparent); }
   .buttons { display: flex; align-items: center; gap: 8px; margin-top: 20px; }
@@ -1478,12 +1565,21 @@ class ScheduleEditorCard extends HTMLElement {
     const comfort = usesComfort(block);
     const t = blockTemps(block);
     const fallback = roundStep(Math.min(hi, Math.max(lo, 21)), step);
+    const preheat = blockPreheat(block);
     const state = {
       comfort,
       heat: roundStep(Math.min(hi, Math.max(lo, t.heat ?? fallback)), step),
       cool: roundStep(Math.min(hi, Math.max(lo, t.cool ?? Math.min(hi, fallback + 3))), step),
+      // Pre-heating is a RoomMind feature: offered when RoomMind is there or the block already sets it.
+      showPreheat:
+        this._config.preheat !== false &&
+        (this._offAction !== null || block.data?.[PREHEAT_KEY] !== undefined),
+      preheat: typeof preheat === "number" ? "limit" : preheat,
+      minutes: typeof preheat === "number" ? preheat : PREHEAT_DEFAULT,
+      roomPreheat: undefined, // "on" | "off" | "mixed" | null once RoomMind answered
     };
-    const extra = Object.keys(block.data || {}).filter((k) => !TEMP_KEYS.includes(k));
+    const hidden = [...TEMP_KEYS, ...(state.showPreheat ? [PREHEAT_KEY] : [])];
+    const extra = Object.keys(block.data || {}).filter((k) => !hidden.includes(k));
     const untilMidnight = block.end >= DAY_MINUTES;
     const unit = this._limits.unit || "°C";
     const stepper = (side, label) => `<div class="stepper">
@@ -1505,7 +1601,7 @@ class ScheduleEditorCard extends HTMLElement {
         <label class="check"><input type="checkbox" name="midnight" ${untilMidnight ? "checked" : ""}>
           ${esc(this._t("until_midnight"))}</label>
         <div class="section">${esc(this._t("temperature"))}</div>
-        <div class="segmented" role="group">
+        <div class="segmented temp-mode" role="group">
           <button data-mode="comfort" aria-pressed="${comfort}">${esc(this._t("comfort"))}</button>
           <button data-mode="own" aria-pressed="${!comfort}">${esc(this._t("own_temp"))}</button>
         </div>
@@ -1513,6 +1609,26 @@ class ScheduleEditorCard extends HTMLElement {
           ${stepper("heat", this._t("heating"))}${cooling ? stepper("cool", this._t("cooling")) : ""}
         </div>
         <p class="note comfort-note" ${comfort ? "" : "hidden"}>${esc(this._t("comfort_hint"))}</p>
+        ${
+          state.showPreheat
+            ? `<div class="section">${esc(this._t("preheat"))}</div>
+          <div class="segmented four preheat-mode" role="group">
+            ${["room", "on", "limit", "off"]
+              .map(
+                (mode) => `<button data-preheat="${mode}" aria-pressed="${state.preheat === mode}"
+                  title="${esc(this._t(`preheat_${mode}`))}">${esc(this._t(`preheat_${mode}`))}</button>`,
+              )
+              .join("")}
+          </div>
+          <div class="stepper preheat-minutes" ${state.preheat === "limit" ? "" : "hidden"}>
+            <span class="name">${esc(this._t("preheat_minutes"))}</span>
+            <button class="round" data-minutes="-1" aria-label="−">−</button>
+            <span class="value wide" data-value="minutes">${esc(fmtDuration(state.minutes))}</span>
+            <button class="round" data-minutes="1" aria-label="+">+</button>
+          </div>
+          <p class="note preheat-note"></p>`
+            : ""
+        }
         ${extra.length ? `<p class="note">${esc(this._t("extra_data", { keys: extra.join(", ") }))}</p>` : ""}
         <div class="error" hidden></div>
         <div class="buttons">
@@ -1529,10 +1645,41 @@ class ScheduleEditorCard extends HTMLElement {
     q('input[name="midnight"]').addEventListener("change", (e) => {
       endInput.disabled = e.target.checked;
     });
-    root.querySelectorAll(".segmented button").forEach((btn) =>
+    if (state.showPreheat) {
+      const modal = this._modal;
+      const updateNote = () => {
+        q(".preheat-minutes").hidden = state.preheat !== "limit";
+        q(".preheat-note").textContent = this._preheatHint(state);
+      };
+      root.querySelectorAll(".preheat-mode button").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          state.preheat = btn.dataset.preheat;
+          root.querySelectorAll(".preheat-mode button").forEach((b) =>
+            b.setAttribute("aria-pressed", String(b.dataset.preheat === state.preheat)),
+          );
+          updateNote();
+        }),
+      );
+      root.querySelectorAll("[data-minutes]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const value = roundStep(state.minutes + Number(btn.dataset.minutes) * PREHEAT_STEP, PREHEAT_STEP);
+          state.minutes = Math.max(PREHEAT_MIN, Math.min(PREHEAT_MAX, value));
+          q('[data-value="minutes"]').textContent = fmtDuration(state.minutes);
+          updateNote();
+        }),
+      );
+      updateNote();
+      // What "like the room" means right now: the room's pre-heat switch in RoomMind.
+      this._roomPreheat(this._current).then((value) => {
+        if (this._modal !== modal) return;
+        state.roomPreheat = value;
+        updateNote();
+      });
+    }
+    root.querySelectorAll(".temp-mode button").forEach((btn) =>
       btn.addEventListener("click", () => {
         state.comfort = btn.dataset.mode === "comfort";
-        root.querySelectorAll(".segmented button").forEach((b) =>
+        root.querySelectorAll(".temp-mode button").forEach((b) =>
           b.setAttribute("aria-pressed", String((b.dataset.mode === "comfort") === state.comfort)),
         );
         q(".own").hidden = state.comfort;
@@ -1573,6 +1720,35 @@ class ScheduleEditorCard extends HTMLElement {
     });
   }
 
+  _preheatHint(state) {
+    if (state.preheat === "on") return this._t("preheat_hint_on");
+    if (state.preheat === "off") return this._t("preheat_hint_off");
+    if (state.preheat === "limit") {
+      return this._t("preheat_hint_limit", { time: fmtDuration(state.minutes) });
+    }
+    const room = state.roomPreheat;
+    return this._t(room ? `preheat_hint_room_${room}` : "preheat_hint_room");
+  }
+
+  /**
+   * The pre-heat switch of the RoomMind room(s) using this schedule: "on", "off",
+   * "mixed" (several rooms differ) or null (unknown). roommind/rooms/list needs no admin.
+   */
+  async _roomPreheat(entity) {
+    try {
+      const result = await this._hass.callWS({ type: "roommind/rooms/list" });
+      const rooms = Object.values(result?.rooms || {}).filter((room) =>
+        (room.schedules || []).some((s) => s && s.entity_id === entity),
+      );
+      if (!rooms.length) return null;
+      const values = new Set(rooms.map((room) => room.preheat_enabled !== false));
+      if (values.size > 1) return "mixed";
+      return values.has(true) ? "on" : "off";
+    } catch (_err) {
+      return null;
+    }
+  }
+
   /** Returns an error text, or applies the block and closes the dialog. */
   _applyBlock(day, index, original, state, form) {
     if (!form.start || (!form.midnight && !form.end)) return this._t("err_order");
@@ -1584,11 +1760,14 @@ class ScheduleEditorCard extends HTMLElement {
     const clash = others.find((b) => start < b.end && end > b.start);
     if (clash) return this._t("err_overlap", { range: `${hm(clash.start)}–${hm(clash.end)}` });
     const cooling = !!this._config.cooling;
-    const data = withTemps(
+    let data = withTemps(
       original.data,
       state.comfort ? null : { heat: state.heat, cool: state.cool },
       cooling,
     );
+    if (state.showPreheat) {
+      data = withPreheat(data, state.preheat === "limit" ? state.minutes : state.preheat);
+    }
     const block = { start, end };
     if (data) block.data = data;
     this._closeModal();

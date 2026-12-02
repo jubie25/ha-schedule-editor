@@ -4,7 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-02
+
+Update: Python code changed, restart Home Assistant after installing.
+
+### Added
+
+- Block dialog: pre-heating per block for RoomMind (`preheat`) with the choices *Room setting* (key removed),
+  *Always* (`true`), *Limited* (5–720 minutes, `preheat: <minutes>`) and *Never* (`false`). Each choice is explained;
+  for *Room setting* the dialog shows whether the RoomMind switch "Pre-heat before schedule blocks" of the room(s)
+  using the schedule is currently on or off.
+- Card option `preheat: false` hides the pre-heating choice.
+- `schedule_editor.set` validates `preheat` (true/false, on/off/yes/no, or 0–720 minutes).
+- Card browser test with a mocked Home Assistant (`tests/frontend/`), also run in CI.
+
+### Fixed
+
+- Dialog elements marked hidden could still show because of their own `display` style.
+
 ## [0.2.0] - 2026-12-02
+
+Update: Python code changed, restart Home Assistant after installing.
 
 ### Added
 

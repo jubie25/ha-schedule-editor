@@ -28,8 +28,8 @@ const WIDTH = Number(params.get("width") || 900);
 const LANG = params.get("lang") === "de" ? "de" : "en";
 const SHOW_DIALOG = params.get("dialog") === "1";
 const TEXT = {
-  en: { conflict: "elsewhere", noBlockOff: "No block: off", noBlockEco: "No block: eco" },
-  de: { conflict: "anderer Stelle", noBlockOff: "Kein Block: Aus", noBlockEco: "Kein Block: Eco" },
+  en: { conflict: "elsewhere", noBlockOff: "No block: off", noBlockEco: "No block: eco", roomOff: "currently off" },
+  de: { conflict: "anderer Stelle", noBlockOff: "Kein Block: Aus", noBlockEco: "Kein Block: Eco", roomOff: "zurzeit aus" },
 }[LANG];
 document.getElementById("wrap").style.width = `${WIDTH}px`;
 
@@ -101,6 +101,7 @@ const hass = {
   callWS: async (msg) => {
     calls.push(msg);
     if (msg.type === "roommind/settings/get") return { settings: { schedule_off_action: mock.offAction } };
+    if (msg.type === "roommind/rooms/list") return { rooms: { living: { display_name: "Living", schedules: [{ entity_id: "schedule.early" }, { entity_id: "schedule.late" }], preheat_enabled: false } } };
     if (msg.service === "get") {
       return { response: { version: mock.version, schedules: JSON.parse(JSON.stringify(server)),
         limits: { min_temp: 5, max_temp: 30, temp_step: 0.5, unit: "°C" } } };
@@ -231,8 +232,38 @@ const hass = {
       ok(root.querySelectorAll(".list .item").length === 1, "narrow: saturday selected with 1 item");
       root.querySelector(".list .item").click();
       ok(!!card._overlay.shadowRoot.querySelector(".dialog"), "narrow: item opens dialog");
-      ok(card._overlay.shadowRoot.textContent.includes("preheat"), "extra data note shown");
+      ok(!!card._overlay.shadowRoot.querySelector('[data-preheat="limit"][aria-pressed="true"]'), "narrow: preheat 30 shown as limited");
       card._closeModal();
+    }
+
+    // Pre-heating per block (Saturday block has preheat: 30)
+    {
+      const day = 5;
+      card._openBlock(day, 0);
+      const o = card._overlay.shadowRoot;
+      ok(!!o.querySelector('[data-preheat="limit"][aria-pressed="true"]'), "preheat 30 -> limited");
+      eq(text(o.querySelector('[data-value="minutes"]')), "30 min", "preheat minutes shown");
+      ok(!/Kept block data|Erhaltene/.test(text(o.querySelector(".dialog"))), "preheat not listed as kept data");
+      o.querySelector('[data-minutes="1"]').click();
+      eq(text(o.querySelector('[data-value="minutes"]')), "45 min", "preheat minutes +15");
+      o.querySelector('[data-preheat="room"]').click();
+      await sleep(50);
+      ok(text(o.querySelector(".preheat-note")).includes(TEXT.roomOff), "room hint shows RoomMind switch: " + text(o.querySelector(".preheat-note")));
+      ok(getComputedStyle(o.querySelector(".preheat-minutes")).display === "none", "minutes stepper hidden unless limited");
+      o.querySelector('[data-preheat="off"]').click();
+      o.querySelector('[data-action="apply"]').click();
+      eq(card._week()[day][0].data, { heat_temperature: 22.5, preheat: false }, "preheat off saved");
+      card._openBlock(day, 0);
+      card._overlay.shadowRoot.querySelector('[data-preheat="limit"]').click();
+      card._overlay.shadowRoot.querySelector('[data-action="apply"]').click();
+      eq(card._week()[day][0].data, { heat_temperature: 22.5, preheat: 60 }, "preheat limited default 60");
+      card._openBlock(day, 0);
+      card._overlay.shadowRoot.querySelector('[data-preheat="room"]').click();
+      card._overlay.shadowRoot.querySelector('[data-action="apply"]').click();
+      eq(card._week()[day][0].data, { heat_temperature: 22.5 }, "preheat room removes key");
+      eq(blockPreheat({ data: { preheat: "yes" } }), "on", "blockPreheat words");
+      eq(blockPreheat({ data: { preheat: 0 } }), "off", "blockPreheat 0 is off");
+      eq(fmtDuration(90), "1 h 30 min", "fmtDuration");
     }
 
     // RoomMind setting changes at runtime; newer integration version installed

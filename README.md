@@ -1,6 +1,6 @@
 # Schedule Editor
 
-Version 0.2.0
+Version 0.3.0
 
 Let residents edit Home Assistant **schedule helpers** (`schedule.*`) from the dashboard — without admin rights.
 
@@ -19,7 +19,8 @@ It was built for [RoomMind](https://github.com/snazzybean/roommind) heating sche
 - Copy a day to other days (Mon–Fri, weekend, all), clear a day, keyboard support (arrows move, Shift+arrows resize, Enter opens, Delete removes).
 - Several schedules as tabs; with a selector entity the currently active one is marked (same rule as RoomMind: `input_boolean` off → 1st, on → 2nd; `input_number` is 1-based).
 - Changes are collected and saved explicitly (Save / Discard). Concurrent edits are detected via a revision; nothing is overwritten silently.
-- Block data that the card does not edit (e.g. RoomMind's `preheat`) is preserved.
+- Per-block pre-heating for RoomMind (`preheat`): *Room setting*, *Always*, *Limited* (at most N minutes before the block) or *Never*. The dialog explains each choice and shows whether the room's RoomMind switch "Pre-heat before schedule blocks" is currently on or off.
+- Other block data the card does not edit is preserved.
 - English UI by default, German selectable (`language: de`, or `auto` to follow the user's language).
 - After an update the card notices the newer installed version and offers a "Reload page" button. After the first installation reload the browser (or the companion app) once so the card appears in the card picker.
 
@@ -83,6 +84,7 @@ entities:
 | `language` | `en` | `en`, `de` or `auto`. |
 | `slot_minutes` | `15` | Snap step for dragging (must divide 1440). Exact times can always be set in the block dialog. |
 | `cooling` | `false` | Also show a cooling temperature per block (`cool_temperature`). |
+| `preheat` | `true` | Offer the pre-heating choice in the block dialog (shown when RoomMind is installed or the block already sets `preheat`). `false` hides it. |
 | `no_block` | `auto` | What the legend says happens outside blocks: `auto` reads RoomMind's global setting ("outside the schedule": eco or off) and re-reads it every minute, `eco`, `off`, or `none` for a neutral "No block". |
 
 ### Limiting who sees the card
@@ -138,7 +140,7 @@ data:
 
 Only the given days are replaced; name, icon and the other days stay. Optional `revision` (from `get`) makes the call fail if the schedule was changed in the meantime.
 
-Validation: entity must be enabled and UI-managed; times `HH:MM[:SS]`, `to` after `from`, `24:00` only as end; no overlaps (touching is fine); at most 48 blocks per day; block data only simple values (max. 16 keys); temperatures numeric and within the configured range. Every successful change is logged with the user name (`custom_components.schedule_editor`, level info).
+Validation: entity must be enabled and UI-managed; times `HH:MM[:SS]`, `to` after `from`, `24:00` only as end; no overlaps (touching is fine); at most 48 blocks per day; block data only simple values (max. 16 keys); temperatures numeric and within the configured range; `preheat` true/false (on/off/yes/no) or 0–720 minutes. Every successful change is logged with the user name (`custom_components.schedule_editor`, level info).
 
 ## How it works
 

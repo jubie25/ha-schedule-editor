@@ -67,3 +67,22 @@ def test_too_many_blocks() -> None:
     with pytest.raises(BlockValidationError) as err:
         normalize_day(blocks, LIMITS)
     assert err.value.key == "too_many_blocks"
+
+
+@pytest.mark.parametrize("value", [True, False, "on", "No", 0, 45, 720, 90.5])
+def test_preheat_accepted(value: object) -> None:
+    """Values RoomMind understands for preheat are kept."""
+    result = normalize_day(
+        [{"from": "06:00", "to": "07:00", "data": {"preheat": value}}], LIMITS
+    )
+    assert result[0]["data"] == {"preheat": value}
+
+
+@pytest.mark.parametrize("value", [-5, 721, "soon", float("inf"), [30]])
+def test_preheat_refused(value: object) -> None:
+    """Anything else is refused."""
+    with pytest.raises(BlockValidationError) as err:
+        normalize_day(
+            [{"from": "06:00", "to": "07:00", "data": {"preheat": value}}], LIMITS
+        )
+    assert err.value.key == "invalid_preheat"

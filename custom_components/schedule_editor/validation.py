@@ -12,6 +12,9 @@ from .const import (
     MAX_DATA_KEY_LENGTH,
     MAX_DATA_KEYS,
     MAX_DATA_STRING_LENGTH,
+    MAX_PREHEAT_MINUTES,
+    PREHEAT_KEY,
+    PREHEAT_WORDS,
     TEMPERATURE_KEYS,
 )
 
@@ -62,6 +65,21 @@ def format_time(seconds: int) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d}"
 
 
+def _validate_preheat(value: Any) -> None:
+    """RoomMind reads preheat as true/false (or on/off/yes/no) or a lead in minutes."""
+    if isinstance(value, bool):
+        return
+    if isinstance(value, str) and value.strip().lower() in PREHEAT_WORDS:
+        return
+    if (
+        isinstance(value, (int, float))
+        and math.isfinite(value)
+        and 0 <= value <= MAX_PREHEAT_MINUTES
+    ):
+        return
+    raise BlockValidationError("invalid_preheat", value=value, max=MAX_PREHEAT_MINUTES)
+
+
 def _validate_data(data: Any, limits: TemperatureLimits) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise BlockValidationError("invalid_data")
@@ -83,6 +101,8 @@ def _validate_data(data: Any, limits: TemperatureLimits) -> dict[str, Any]:
                     min=limits.minimum,
                     max=limits.maximum,
                 )
+        elif key == PREHEAT_KEY:
+            _validate_preheat(value)
         elif isinstance(value, str):
             if len(value) > MAX_DATA_STRING_LENGTH:
                 raise BlockValidationError("invalid_data")

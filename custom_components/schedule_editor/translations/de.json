@@ -97,6 +97,7 @@
     "overlap": { "message": "{day}: Blöcke überlappen bei {start}–{end}." },
     "invalid_data": { "message": "{day}: Block-Daten dürfen höchstens 16 einfache Werte enthalten (Text, Zahl, wahr/falsch)." },
     "invalid_temperature": { "message": "{day}: Temperatur {value} ist keine Zahl." },
-    "temperature_out_of_range": { "message": "{day}: Temperatur {value} liegt außerhalb von {min}–{max}." }
+    "temperature_out_of_range": { "message": "{day}: Temperatur {value} liegt außerhalb von {min}–{max}." },
+    "invalid_preheat": { "message": "{day}: preheat muss true, false oder 0–{max} Minuten sein, nicht {value}." }
   }
 }

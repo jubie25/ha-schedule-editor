@@ -3,7 +3,7 @@
 from typing import Final
 
 DOMAIN: Final = "schedule_editor"
-VERSION: Final = "0.2.0"
+VERSION: Final = "0.3.0"
 
 CONF_ENTITIES: Final = "entities"
 CONF_MIN_TEMP: Final = "min_temp"
@@ -31,6 +31,11 @@ WEEKDAYS: Final = (
 
 # Block data keys that carry a target temperature (as read by RoomMind).
 TEMPERATURE_KEYS: Final = ("temperature", "heat_temperature", "cool_temperature")
+
+# Block data key RoomMind reads for pre-heating: true/false or the longest lead in minutes.
+PREHEAT_KEY: Final = "preheat"
+PREHEAT_WORDS: Final = ("true", "on", "yes", "false", "off", "no")
+MAX_PREHEAT_MINUTES: Final = 720
 
 MAX_BLOCKS_PER_DAY: Final = 48
 MAX_DATA_KEYS: Final = 16
