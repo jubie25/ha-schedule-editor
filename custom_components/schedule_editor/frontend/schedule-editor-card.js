@@ -1,12 +1,12 @@
 /**
- * Schedule Editor Card 0.4.0
+ * Schedule Editor Card 0.4.1
  *
  * Lovelace card to edit Home Assistant schedule helpers (schedule.*) without
  * admin rights. Reads and writes through the schedule_editor integration
  * (actions schedule_editor.get / schedule_editor.set). No build step needed.
  */
 
-const CARD_VERSION = "0.4.0";
+const CARD_VERSION = "0.4.1";
 const DAY_MINUTES = 1440;
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const TEMP_KEYS = ["temperature", "heat_temperature", "cool_temperature"];

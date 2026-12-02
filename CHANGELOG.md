@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-02
+
+Update: no functional change; reloading the browser page is enough.
+
+### Added
+
+- Integration icon (`custom_components/schedule_editor/brand/`, shown by Home Assistant 2026.3+ and in the Marketplace); source in `docs/icon.svg`.
+- Screenshots in the README.
+
 ## [0.4.0] - 2026-12-02
 
 Update: mainly a card change; reloading the browser page is enough to use it. Restart Home Assistant when convenient so the integration reports 0.4.0.

@@ -1,6 +1,6 @@
 # Schedule Editor
 
-Version 0.4.0
+Version 0.4.1
 
 Let residents edit Home Assistant **schedule helpers** (`schedule.*`) from the dashboard — without admin rights.
 
@@ -10,6 +10,10 @@ Home Assistant only lets administrators change schedule helpers (Settings → He
 - a **Lovelace card** (`custom:schedule-editor-card`) with a week grid for desktop and a day view for phones. It is served and loaded by the integration — no separate frontend resource needed.
 
 It was built for [RoomMind](https://github.com/snazzybean/roommind) heating schedules, including its schedule selector (shift model: early/late schedule switched by an `input_boolean`), but works with any schedule helper.
+
+<img src="https://raw.githubusercontent.com/jubie25/ha-schedule-editor/main/screenshots/card1.png" alt="Card on a phone: day chips, day bar and block list" width="360">
+
+*Phone layout with auto save.*
 
 ## Features
 
@@ -21,6 +25,15 @@ It was built for [RoomMind](https://github.com/snazzybean/roommind) heating sche
 - Changes are collected and saved explicitly (Save / Discard), or, with `auto_save: true`, saved automatically right after each change, with an Undo button. Concurrent edits are detected via a revision; nothing is overwritten silently.
 - Per-block pre-heating for RoomMind (`preheat`): *Room setting*, *Always*, *Limited* (at most N minutes before the block) or *Never*. The dialog explains each choice and shows whether the room's RoomMind switch "Pre-heat before schedule blocks" is currently on or off.
 - Other block data the card does not edit is preserved.
+
+<p>
+  <img src="https://raw.githubusercontent.com/jubie25/ha-schedule-editor/main/screenshots/edit_block1.png" alt="Block dialog: Comfort, pre-heating Always" width="270">
+  <img src="https://raw.githubusercontent.com/jubie25/ha-schedule-editor/main/screenshots/edit_block2.png" alt="Block dialog: own temperature, pre-heating Limited" width="270">
+  <img src="https://raw.githubusercontent.com/jubie25/ha-schedule-editor/main/screenshots/copy1.png" alt="Copy a day to other days" width="270">
+</p>
+
+*Block dialog (Comfort or own temperature, pre-heating) and copying a day.*
+
 - English UI by default, German selectable (`language: de`, or `auto` to follow the user's language).
 - After an update the card notices the newer installed version and offers a "Reload page" button. After the first installation reload the browser (or the companion app) once so the card appears in the card picker.
 
@@ -165,6 +178,8 @@ pytest
 Card browser test (headless Chrome, mocked Home Assistant): `tests/frontend/run.sh`, see [tests/frontend/README.md](tests/frontend/README.md).
 
 CI runs hassfest, the HACS validation, the Python tests and the card test. The card is plain JavaScript without a build step: `custom_components/schedule_editor/frontend/schedule-editor-card.js`.
+
+The integration icon (`brand/icon.png` 256 px, `brand/icon@2x.png` 512 px) is rendered from `docs/icon.svg`.
 
 ## License
 
