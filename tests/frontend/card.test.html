@@ -1,0 +1,261 @@
+<!doctype html>
+<!--
+  Browser test for schedule-editor-card.js with a mocked Home Assistant.
+  Parameters (query string): width=<px> (default 900; <= 560 tests the phone layout),
+  lang=en|de (default en), dialog=1 (leave a block dialog open, for screenshots).
+  The result is written into #results; the last line is "RESULT: <n> passed, <m> failed".
+  See README.md in this folder for how to run it.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>running</title>
+<style>
+  html { --primary-color:#03a9f4; --primary-text-color:#e1e1e1; --secondary-text-color:#9b9b9b;
+    --card-background-color:#1c1c1c; --state-climate-heat-color:#ff8100; color-scheme: dark; }
+  body { margin:0; padding:16px; background:#111; font-family: Roboto, Arial, sans-serif; color:#e1e1e1; }
+  #results { white-space: pre; font: 12px monospace; }
+</style>
+</head>
+<body>
+<div id="wrap"></div>
+<div id="results"></div>
+<script src="../../custom_components/schedule_editor/frontend/schedule-editor-card.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+const WIDTH = Number(params.get("width") || 900);
+const LANG = params.get("lang") === "de" ? "de" : "en";
+const SHOW_DIALOG = params.get("dialog") === "1";
+const TEXT = {
+  en: { conflict: "elsewhere", noBlockOff: "No block: off", noBlockEco: "No block: eco" },
+  de: { conflict: "anderer Stelle", noBlockOff: "Kein Block: Aus", noBlockEco: "Kein Block: Eco" },
+}[LANG];
+document.getElementById("wrap").style.width = `${WIDTH}px`;
+
+const out = [];
+const ok = (cond, msg) => out.push((cond ? "PASS " : "FAIL ") + msg);
+const eq = (a, b, msg) => {
+  const same = JSON.stringify(a) === JSON.stringify(b);
+  ok(same, msg + (same ? "" : ` got ${JSON.stringify(a)} want ${JSON.stringify(b)}`));
+};
+const text = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+window.onerror = (m, s, l, c) => out.push(`ERROR ${m} @${l}:${c}`);
+
+// ── Week model ──────────────────────────────────────────────────────────────
+try {
+  const w = parseWeek({ monday: [{ from: "06:00:00", to: "08:30:00" }, { from: "17:00:00", to: "24:00:00", data: { heat_temperature: 22 } }] });
+  eq(w[0].map((b) => [b.start, b.end]), [[360, 510], [1020, 1440]], "parseWeek minutes");
+  eq(serializeDay(w[0]), [{ from: "06:00:00", to: "08:30:00" }, { from: "17:00:00", to: "24:00:00", data: { heat_temperature: 22 } }], "serializeDay roundtrip");
+  eq(hm(1440), "24:00", "hm 24:00");
+  eq(storageTime(parseTime("07:15:30")), "07:15:30", "seconds preserved");
+  const m1 = moveBlock(w, 0, 0, 900);
+  eq([m1[0][0].start, m1[0][0].end], [870, 1020], "move clamps to neighbour");
+  const m2 = moveBlock(w, 0, 0, -100);
+  eq([m2[0][0].start, m2[0][0].end], [0, 150], "move clamps at 0");
+  eq(resizeBlock(w, 0, 0, "end", 1200, 15)[0][0].end, 1020, "resize end stops at neighbour");
+  eq(resizeBlock(w, 0, 0, "start", 505, 15)[0][0].start, 495, "resize keeps min length");
+  const c1 = createBlock(w, 0, 600, 660, 15);
+  eq([c1.week[0][c1.index].start, c1.week[0][c1.index].end, c1.index], [600, 660, 1], "create in gap");
+  eq(createBlock(w, 0, 400, 420, 15), null, "create inside block refused");
+  const c2 = createBlock(w, 0, 1005, 1010, 15);
+  eq([c2.week[0][c2.index].start, c2.week[0][c2.index].end], [1005, 1020], "create min length at gap end");
+  eq(withTemps({ temperature: 20, preheat: 30 }, { heat: 21, cool: 24 }, false), { preheat: 30, heat_temperature: 21, cool_temperature: 20 }, "withTemps moves single to cool");
+  eq(withTemps({ heat_temperature: 20, preheat: 30 }, null, false), { preheat: 30 }, "withTemps comfort");
+  eq(withTemps(undefined, null, false), undefined, "withTemps comfort empty");
+  eq(withTemps({}, { heat: 21, cool: 25 }, true), { heat_temperature: 21, cool_temperature: 25 }, "withTemps cooling");
+  eq(roundStep(21.3, 0.5), 21.5, "roundStep");
+  const fakeHass = (s) => ({ states: { "input_boolean.x": { state: s }, "input_number.n": { state: "2" } } });
+  eq(activeIndex(fakeHass("on"), "input_boolean.x", 2), 1, "selector on");
+  eq(activeIndex(fakeHass("off"), "input_boolean.x", 2), 0, "selector off");
+  eq(activeIndex(fakeHass("off"), "input_number.n", 2), 1, "selector number");
+  eq(activeIndex(fakeHass("off"), "input_number.n", 1), -1, "selector number out of range");
+  eq(gapAt(w[0], 520), { min: 510, max: 1020 }, "gapAt");
+} catch (e) {
+  out.push("ERROR model " + e.stack);
+}
+
+// ── Mocked Home Assistant ───────────────────────────────────────────────────
+const mock = { offAction: "off", version: CARD_VERSION };
+const calls = [];
+const server = {
+  "schedule.early": { name: "Early", editable: true, allowed: true, revision: "r1",
+    monday: [{ from: "05:30:00", to: "07:00:00" }, { from: "13:30:00", to: "22:00:00", data: { heat_temperature: 21.5 } }],
+    tuesday: [{ from: "05:30:00", to: "07:00:00" }, { from: "13:30:00", to: "22:00:00" }],
+    wednesday: [{ from: "05:30:00", to: "07:00:00" }, { from: "13:30:00", to: "22:00:00" }],
+    thursday: [{ from: "05:30:00", to: "07:00:00" }, { from: "13:30:00", to: "22:00:00" }],
+    friday: [{ from: "05:30:00", to: "07:00:00" }, { from: "13:30:00", to: "23:00:00", data: { heat_temperature: 19 } }],
+    saturday: [{ from: "08:00:00", to: "23:00:00", data: { heat_temperature: 22.5, preheat: 30 } }],
+    sunday: [{ from: "08:00:00", to: "12:00:00" }, { from: "12:00:00", to: "14:00:00", data: { temperature: 20 } }, { from: "14:00:00", to: "24:00:00" }] },
+  "schedule.late": { name: "Late", editable: true, allowed: false, revision: "r2",
+    monday: [{ from: "06:00:00", to: "12:00:00" }], tuesday: [], wednesday: [], thursday: [], friday: [], saturday: [], sunday: [] },
+};
+const hass = {
+  language: LANG, locale: { language: LANG },
+  states: {
+    "schedule.early": { state: "off", attributes: { friendly_name: "Living room early" }, last_updated: "1" },
+    "schedule.late": { state: "off", attributes: { friendly_name: "Living room late" }, last_updated: "1" },
+    "input_boolean.shift": { state: "off", attributes: {} },
+  },
+  callWS: async (msg) => {
+    calls.push(msg);
+    if (msg.type === "roommind/settings/get") return { settings: { schedule_off_action: mock.offAction } };
+    if (msg.service === "get") {
+      return { response: { version: mock.version, schedules: JSON.parse(JSON.stringify(server)),
+        limits: { min_temp: 5, max_temp: 30, temp_step: 0.5, unit: "°C" } } };
+    }
+    if (msg.service === "set") {
+      if (msg.service_data.revision !== "r1") {
+        throw { code: "service_validation_error", message: "x", translation_key: "revision_mismatch",
+          translation_placeholders: { entity_id: "schedule.early" } };
+      }
+      return { response: { revision: "r1b" } };
+    }
+    throw { code: "not_found", message: `unexpected ${JSON.stringify(msg)}` };
+  },
+};
+
+// ── Card ────────────────────────────────────────────────────────────────────
+(async () => {
+  try {
+    const card = document.createElement("schedule-editor-card");
+    card.setConfig({ title: "Living room", language: LANG, selector: "input_boolean.shift",
+      entities: ["schedule.early", { entity: "schedule.late", name: "Late shift" }] });
+    document.getElementById("wrap").appendChild(card);
+    card.hass = hass;
+    await sleep(150);
+    const root = card.shadowRoot;
+    const narrow = card._narrow;
+    out.push(`INFO width=${card._width} narrow=${narrow} lang=${LANG}`);
+
+    ok(!!root.querySelector("ha-card"), "card rendered");
+    eq(root.querySelectorAll(".tab").length, 2, "two tabs");
+    ok(text(root.querySelector('.tab[aria-selected="true"]')).includes("early"), "selector off -> first tab");
+    ok(!!root.querySelector(".chip"), "active chip shown");
+    ok(text(root.querySelector(".legend")).includes(TEXT.noBlockOff), "legend no-block from RoomMind: " + text(root.querySelector(".legend")));
+    ok(!/stronger|kräftiger/.test(text(root.querySelector(".legend"))), "own hint removed");
+    {
+      const fixed = document.createElement("schedule-editor-card");
+      fixed.setConfig({ entities: ["schedule.early"], no_block: "eco", language: LANG });
+      fixed.hass = hass;
+      await sleep(100);
+      ok(text(fixed.shadowRoot.querySelector(".legend")).includes(TEXT.noBlockEco), "fixed no_block eco");
+    }
+    if (!narrow) eq(root.querySelectorAll(".track .block").length, 14, "14 blocks in week grid");
+    else ok(root.querySelectorAll(".track .block").length >= 1, "day track has blocks");
+
+    // Block dialog: own temperature, new end time
+    card._openBlock(0, 0);
+    const ov = card._overlay.shadowRoot;
+    ok(!!ov.querySelector(".dialog"), "dialog opened");
+    ov.querySelector('[data-mode="own"]').click();
+    ov.querySelector('[data-step="heat"][data-dir="1"]').click();
+    ov.querySelector('input[name="end"]').value = "07:30";
+    ov.querySelector('[data-action="apply"]').click();
+    ok(!ov.querySelector(".dialog"), "dialog closed after apply");
+    eq(card._week()[0][0], { start: 330, end: 450, data: { heat_temperature: 21.5 } }, "block updated with own temp");
+    ok(card._anyDirty(), "dirty after edit");
+    ok(!!root.querySelector(".savebar .primary"), "save bar visible");
+
+    // Overlap is refused in the dialog
+    card._openBlock(0, 0);
+    ov.querySelector('input[name="end"]').value = "14:00";
+    ov.querySelector('[data-action="apply"]').click();
+    ok(!ov.querySelector(".error").hidden && text(ov.querySelector(".error")).includes("13:30"), "overlap error shown: " + text(ov.querySelector(".error")));
+    ov.querySelector('[data-action="cancel"]').click();
+
+    // Copy Monday to Mon–Fri
+    card._openCopy(0);
+    ov.querySelector('[data-quick="0,1,2,3,4"]').click();
+    ov.querySelector('[data-action="apply"]').click();
+    eq(card._week()[3][0].end, 450, "copied to thursday");
+
+    // Save
+    await card._save();
+    const set = calls.find((c) => c.service === "set");
+    ok(!!set, "set called");
+    eq(set && set.service_data.revision, "r1", "revision sent");
+    eq(set && set.service_data.monday[0], { from: "05:30:00", to: "07:30:00", data: { heat_temperature: 21.5 } }, "monday payload");
+    eq(set && set.service_data.sunday[2].to, "24:00:00", "24:00 serialized");
+    ok(!card._anyDirty(), "clean after save");
+    eq(card._server["schedule.early"].revision, "r1b", "new revision kept");
+
+    // Conflict (stale revision)
+    card._setWeek(replaceDay(card._week(), 6, []));
+    await card._save();
+    ok(card._error && card._error.includes(TEXT.conflict), "conflict message: " + card._error);
+
+    // Read-only tab
+    root.querySelector('.tab[data-index="1"]').click();
+    ok(root.querySelector(".notice") && !root.querySelector(".track.editable"), "late tab read-only");
+    ok(text(root.querySelector('.tab[aria-selected="true"]')).includes("Late shift"), "custom tab name");
+    root.querySelector('.tab[data-index="0"]').click();
+    card._error = null;
+    card._discard();
+
+    // Shift switch moves the "active" chip
+    hass.states["input_boolean.shift"] = { state: "on", attributes: {} };
+    card.hass = { ...hass };
+    ok(text(root.querySelector(".chip")).includes("Late shift"), "chip follows selector");
+
+    if (!narrow) {
+      // Drag to create on Tuesday
+      const track = root.querySelector('.track[data-day="1"]');
+      const rect = track.getBoundingClientRect();
+      const ev = (type, m, id) => new PointerEvent(type, { bubbles: true, composed: true,
+        clientX: rect.left + (rect.width * m) / 1440, clientY: rect.top + rect.height / 2, pointerId: id, button: 0 });
+      track.dispatchEvent(ev("pointerdown", 600, 1));
+      track.dispatchEvent(ev("pointermove", 650, 1));
+      track.dispatchEvent(ev("pointermove", 720, 1));
+      track.dispatchEvent(ev("pointerup", 720, 1));
+      ok(card._week()[1].some((b) => b.start === 600 && b.end === 720), "drag created 10:00-12:00");
+      // Drag to move the second Monday block by +60 min
+      const t0 = root.querySelector('.track[data-day="0"]');
+      const r0 = t0.getBoundingClientRect();
+      const ev0 = (type, m) => new PointerEvent(type, { bubbles: true, composed: true,
+        clientX: r0.left + (r0.width * m) / 1440, clientY: r0.top + 10, pointerId: 2, button: 0 });
+      root.querySelector('.block[data-day="0"][data-index="1"]').dispatchEvent(ev0("pointerdown", 900));
+      t0.dispatchEvent(ev0("pointermove", 930));
+      t0.dispatchEvent(ev0("pointermove", 960));
+      t0.dispatchEvent(ev0("pointerup", 960));
+      eq([card._week()[0][1].start, card._week()[0][1].end], [870, 1380], "drag moved block +60");
+      // A tap opens the block
+      const b0 = root.querySelector('.block[data-day="0"][data-index="0"]');
+      b0.dispatchEvent(ev0("pointerdown", 360));
+      b0.dispatchEvent(ev0("pointerup", 360));
+      ok(!!card._overlay.shadowRoot.querySelector(".dialog"), "tap opens dialog");
+      card._closeModal();
+    } else {
+      root.querySelector('.daychip[data-day="5"]').click();
+      ok(root.querySelectorAll(".list .item").length === 1, "narrow: saturday selected with 1 item");
+      root.querySelector(".list .item").click();
+      ok(!!card._overlay.shadowRoot.querySelector(".dialog"), "narrow: item opens dialog");
+      ok(card._overlay.shadowRoot.textContent.includes("preheat"), "extra data note shown");
+      card._closeModal();
+    }
+
+    // RoomMind setting changes at runtime; newer integration version installed
+    ok(!root.querySelector(".notice.update"), "no update notice for same version");
+    mock.offAction = "eco";
+    await card._tickNow();
+    ok(text(root.querySelector(".legend")).includes(TEXT.noBlockEco), "legend follows RoomMind change: " + text(root.querySelector(".legend")));
+    mock.version = "99.0.0";
+    await card._load();
+    ok(!!root.querySelector(".notice.update [data-action=reload-page]"), "update notice with reload button");
+
+    // Leave unsaved changes (and optionally a dialog) for screenshots
+    card._setWeek(replaceDay(card._week(), 2, card._week()[2].slice(0, 1)));
+    if (SHOW_DIALOG) card._openBlock(5, 0);
+  } catch (e) {
+    out.push("ERROR card " + (e.stack || JSON.stringify(e)));
+  }
+  const failed = out.filter((l) => l.startsWith("FAIL") || l.startsWith("ERROR")).length;
+  const passed = out.filter((l) => l.startsWith("PASS")).length;
+  out.push(`RESULT: ${passed} passed, ${failed} failed`);
+  document.getElementById("results").textContent = out.join("\n");
+  document.title = failed ? "FAILED" : "PASSED";
+})();
+</script>
+</body>
+</html>

@@ -159,7 +159,9 @@ pip install -r requirements_test.txt
 pytest
 ```
 
-CI runs hassfest, the HACS validation and the tests. The card is plain JavaScript without a build step: `custom_components/schedule_editor/frontend/schedule-editor-card.js`.
+Card browser test (headless Chrome, mocked Home Assistant): `tests/frontend/run.sh`, see [tests/frontend/README.md](tests/frontend/README.md).
+
+CI runs hassfest, the HACS validation, the Python tests and the card test. The card is plain JavaScript without a build step: `custom_components/schedule_editor/frontend/schedule-editor-card.js`.
 
 ## License
 

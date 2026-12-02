@@ -5,6 +5,4 @@ __pycache__/
 .venv/
 venv/
 .coverage
-
-# Local working notes (not for the public repo)
-HANDOFF.md
+tests/frontend/shots/
