@@ -1,0 +1,102 @@
+{
+  "config": {
+    "abort": {
+      "single_instance_allowed": "Schedule Editor is already set up. Change the editable schedules in its options."
+    },
+    "error": {
+      "max_below_min": "The maximum must be higher than the minimum."
+    },
+    "step": {
+      "user": {
+        "title": "Schedule Editor",
+        "description": "Choose the schedule helpers that all users may edit from the dashboard. Only helpers created in the UI can be edited.",
+        "data": {
+          "entities": "Editable schedules",
+          "min_temp": "Lowest block temperature",
+          "max_temp": "Highest block temperature",
+          "temp_step": "Temperature step"
+        },
+        "data_description": {
+          "entities": "Every logged-in user may change these schedules through the card or the schedule_editor.set action.",
+          "min_temp": "Temperatures in block data must not be lower (in the unit of your system).",
+          "max_temp": "Temperatures in block data must not be higher.",
+          "temp_step": "Step size of the temperature buttons in the card."
+        }
+      }
+    }
+  },
+  "options": {
+    "error": {
+      "max_below_min": "The maximum must be higher than the minimum."
+    },
+    "step": {
+      "init": {
+        "title": "Schedule Editor",
+        "description": "Choose the schedule helpers that all users may edit from the dashboard. Only helpers created in the UI can be edited.",
+        "data": {
+          "entities": "Editable schedules",
+          "min_temp": "Lowest block temperature",
+          "max_temp": "Highest block temperature",
+          "temp_step": "Temperature step"
+        },
+        "data_description": {
+          "entities": "Every logged-in user may change these schedules through the card or the schedule_editor.set action.",
+          "min_temp": "Temperatures in block data must not be lower (in the unit of your system).",
+          "max_temp": "Temperatures in block data must not be higher.",
+          "temp_step": "Step size of the temperature buttons in the card."
+        }
+      }
+    }
+  },
+  "services": {
+    "get": {
+      "name": "Get schedules",
+      "description": "Returns the weekly blocks of schedule helpers and whether they may be edited.",
+      "fields": {
+        "entity_id": {
+          "name": "Schedules",
+          "description": "The schedule helpers to read."
+        }
+      }
+    },
+    "set": {
+      "name": "Set schedule",
+      "description": "Replaces the blocks of the given weekdays of an editable schedule helper. Days left out stay unchanged.",
+      "fields": {
+        "entity_id": {
+          "name": "Schedule",
+          "description": "The schedule helper to change. It must be enabled in the integration options."
+        },
+        "revision": {
+          "name": "Revision",
+          "description": "Revision returned by the get action. If given, the change is refused when the schedule has been changed since."
+        },
+        "monday": { "name": "Monday", "description": "List of blocks with from, to (24:00 allowed) and optional data." },
+        "tuesday": { "name": "Tuesday", "description": "List of blocks with from, to (24:00 allowed) and optional data." },
+        "wednesday": { "name": "Wednesday", "description": "List of blocks with from, to (24:00 allowed) and optional data." },
+        "thursday": { "name": "Thursday", "description": "List of blocks with from, to (24:00 allowed) and optional data." },
+        "friday": { "name": "Friday", "description": "List of blocks with from, to (24:00 allowed) and optional data." },
+        "saturday": { "name": "Saturday", "description": "List of blocks with from, to (24:00 allowed) and optional data." },
+        "sunday": { "name": "Sunday", "description": "List of blocks with from, to (24:00 allowed) and optional data." }
+      }
+    }
+  },
+  "exceptions": {
+    "not_configured": { "message": "Schedule Editor is not set up." },
+    "unknown_entity": { "message": "{entity_id} is not a schedule helper." },
+    "entity_not_allowed": { "message": "{entity_id} may not be edited. Enable it in the Schedule Editor options." },
+    "not_editable": { "message": "This schedule cannot be edited: only helpers created in the UI can be changed." },
+    "collection_unavailable": { "message": "The schedule storage of Home Assistant could not be accessed. This Home Assistant version may not be supported yet." },
+    "revision_mismatch": { "message": "{entity_id} has been changed elsewhere in the meantime. Reload and try again." },
+    "update_failed": { "message": "Saving {entity_id} failed. See the log for details." },
+    "no_days": { "message": "No weekday given to change." },
+    "invalid_blocks": { "message": "{day}: every block needs from and to, and nothing else than data." },
+    "too_many_blocks": { "message": "{day}: at most {max} blocks per day." },
+    "invalid_time": { "message": "{day}: invalid time {value}." },
+    "end_before_start": { "message": "{day}: block {start}–{end} ends before it starts." },
+    "overlap": { "message": "{day}: blocks overlap at {start}–{end}." },
+    "invalid_data": { "message": "{day}: block data may only hold up to 16 simple values (text, number, true/false)." },
+    "invalid_temperature": { "message": "{day}: temperature {value} is not a number." },
+    "temperature_out_of_range": { "message": "{day}: temperature {value} is outside {min}–{max}." }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "config": {
+    "abort": {
+      "single_instance_allowed": "Schedule Editor ist bereits eingerichtet. Die bearbeitbaren Zeitpläne änderst du in den Optionen."
+    },
+    "error": {
+      "max_below_min": "Das Maximum muss höher als das Minimum sein."
+    },
+    "step": {
+      "user": {
+        "title": "Schedule Editor",
+        "description": "Wähle die Zeitplan-Helfer, die alle Benutzer im Dashboard bearbeiten dürfen. Bearbeitbar sind nur Helfer, die in der Oberfläche angelegt wurden.",
+        "data": {
+          "entities": "Bearbeitbare Zeitpläne",
+          "min_temp": "Niedrigste Block-Temperatur",
+          "max_temp": "Höchste Block-Temperatur",
+          "temp_step": "Temperatur-Schrittweite"
+        },
+        "data_description": {
+          "entities": "Jeder angemeldete Benutzer darf diese Zeitpläne über die Karte oder die Aktion schedule_editor.set ändern.",
+          "min_temp": "Temperaturen in Block-Daten dürfen nicht niedriger sein (in der Einheit deines Systems).",
+          "max_temp": "Temperaturen in Block-Daten dürfen nicht höher sein.",
+          "temp_step": "Schrittweite der Temperatur-Tasten in der Karte."
+        }
+      }
+    }
+  },
+  "options": {
+    "error": {
+      "max_below_min": "Das Maximum muss höher als das Minimum sein."
+    },
+    "step": {
+      "init": {
+        "title": "Schedule Editor",
+        "description": "Wähle die Zeitplan-Helfer, die alle Benutzer im Dashboard bearbeiten dürfen. Bearbeitbar sind nur Helfer, die in der Oberfläche angelegt wurden.",
+        "data": {
+          "entities": "Bearbeitbare Zeitpläne",
+          "min_temp": "Niedrigste Block-Temperatur",
+          "max_temp": "Höchste Block-Temperatur",
+          "temp_step": "Temperatur-Schrittweite"
+        },
+        "data_description": {
+          "entities": "Jeder angemeldete Benutzer darf diese Zeitpläne über die Karte oder die Aktion schedule_editor.set ändern.",
+          "min_temp": "Temperaturen in Block-Daten dürfen nicht niedriger sein (in der Einheit deines Systems).",
+          "max_temp": "Temperaturen in Block-Daten dürfen nicht höher sein.",
+          "temp_step": "Schrittweite der Temperatur-Tasten in der Karte."
+        }
+      }
+    }
+  },
+  "services": {
+    "get": {
+      "name": "Zeitpläne lesen",
+      "description": "Liefert die Wochenblöcke von Zeitplan-Helfern und ob sie bearbeitet werden dürfen.",
+      "fields": {
+        "entity_id": {
+          "name": "Zeitpläne",
+          "description": "Die zu lesenden Zeitplan-Helfer."
+        }
+      }
+    },
+    "set": {
+      "name": "Zeitplan setzen",
+      "description": "Ersetzt die Blöcke der angegebenen Wochentage eines bearbeitbaren Zeitplan-Helfers. Nicht angegebene Tage bleiben unverändert.",
+      "fields": {
+        "entity_id": {
+          "name": "Zeitplan",
+          "description": "Der zu ändernde Zeitplan-Helfer. Er muss in den Optionen der Integration freigegeben sein."
+        },
+        "revision": {
+          "name": "Revision",
+          "description": "Revision aus der Aktion get. Wenn angegeben, wird die Änderung abgelehnt, falls der Zeitplan inzwischen geändert wurde."
+        },
+        "monday": { "name": "Montag", "description": "Liste von Blöcken mit from, to (24:00 erlaubt) und optional data." },
+        "tuesday": { "name": "Dienstag", "description": "Liste von Blöcken mit from, to (24:00 erlaubt) und optional data." },
+        "wednesday": { "name": "Mittwoch", "description": "Liste von Blöcken mit from, to (24:00 erlaubt) und optional data." },
+        "thursday": { "name": "Donnerstag", "description": "Liste von Blöcken mit from, to (24:00 erlaubt) und optional data." },
+        "friday": { "name": "Freitag", "description": "Liste von Blöcken mit from, to (24:00 erlaubt) und optional data." },
+        "saturday": { "name": "Samstag", "description": "Liste von Blöcken mit from, to (24:00 erlaubt) und optional data." },
+        "sunday": { "name": "Sonntag", "description": "Liste von Blöcken mit from, to (24:00 erlaubt) und optional data." }
+      }
+    }
+  },
+  "exceptions": {
+    "not_configured": { "message": "Schedule Editor ist nicht eingerichtet." },
+    "unknown_entity": { "message": "{entity_id} ist kein Zeitplan-Helfer." },
+    "entity_not_allowed": { "message": "{entity_id} darf nicht bearbeitet werden. Gib ihn in den Optionen von Schedule Editor frei." },
+    "not_editable": { "message": "Dieser Zeitplan kann nicht bearbeitet werden: Änderbar sind nur Helfer, die in der Oberfläche angelegt wurden." },
+    "collection_unavailable": { "message": "Auf den Zeitplan-Speicher von Home Assistant konnte nicht zugegriffen werden. Diese Home-Assistant-Version wird eventuell noch nicht unterstützt." },
+    "revision_mismatch": { "message": "{entity_id} wurde inzwischen an anderer Stelle geändert. Neu laden und erneut versuchen." },
+    "update_failed": { "message": "Speichern von {entity_id} fehlgeschlagen. Details im Log." },
+    "no_days": { "message": "Kein zu ändernder Wochentag angegeben." },
+    "invalid_blocks": { "message": "{day}: Jeder Block braucht from und to, außer data ist nichts erlaubt." },
+    "too_many_blocks": { "message": "{day}: höchstens {max} Blöcke pro Tag." },
+    "invalid_time": { "message": "{day}: ungültige Uhrzeit {value}." },
+    "end_before_start": { "message": "{day}: Block {start}–{end} endet vor seinem Beginn." },
+    "overlap": { "message": "{day}: Blöcke überlappen bei {start}–{end}." },
+    "invalid_data": { "message": "{day}: Block-Daten dürfen höchstens 16 einfache Werte enthalten (Text, Zahl, wahr/falsch)." },
+    "invalid_temperature": { "message": "{day}: Temperatur {value} ist keine Zahl." },
+    "temperature_out_of_range": { "message": "{day}: Temperatur {value} liegt außerhalb von {min}–{max}." }
+  }
+}

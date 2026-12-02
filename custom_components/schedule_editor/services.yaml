@@ -1,0 +1,46 @@
+get:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: schedule
+          multiple: true
+set:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: schedule
+    revision:
+      selector:
+        text:
+    monday:
+      example: '[{"from": "06:00", "to": "08:30", "data": {"heat_temperature": 21.5}}]'
+      selector:
+        object:
+    tuesday:
+      example: '[{"from": "06:00", "to": "08:30", "data": {"heat_temperature": 21.5}}]'
+      selector:
+        object:
+    wednesday:
+      example: '[{"from": "06:00", "to": "08:30", "data": {"heat_temperature": 21.5}}]'
+      selector:
+        object:
+    thursday:
+      example: '[{"from": "06:00", "to": "08:30", "data": {"heat_temperature": 21.5}}]'
+      selector:
+        object:
+    friday:
+      example: '[{"from": "06:00", "to": "08:30", "data": {"heat_temperature": 21.5}}]'
+      selector:
+        object:
+    saturday:
+      example: '[{"from": "06:00", "to": "08:30", "data": {"heat_temperature": 21.5}}]'
+      selector:
+        object:
+    sunday:
+      example: '[{"from": "06:00", "to": "08:30", "data": {"heat_temperature": 21.5}}]'
+      selector:
+        object:

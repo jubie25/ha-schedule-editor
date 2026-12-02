@@ -1,0 +1,6 @@
+{
+  "services": {
+    "get": { "service": "mdi:calendar-search" },
+    "set": { "service": "mdi:calendar-edit" }
+  }
+}
