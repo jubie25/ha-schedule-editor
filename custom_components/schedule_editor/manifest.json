@@ -2,6 +2,7 @@
   "domain": "schedule_editor",
   "name": "Schedule Editor",
   "after_dependencies": ["frontend", "http"],
+  "categories": ["climate.thermostats_heating", "helpers"],
   "codeowners": ["@jubie25"],
   "config_flow": true,
   "dependencies": ["schedule"],
